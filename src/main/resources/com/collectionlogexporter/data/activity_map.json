@@ -25228,5 +25228,186 @@
     "exact": false,
     "independent": false,
     "dropRateAttempts": 107200.0
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34646,
+    "itemName": "Orion",
+    "slotDifficulty": 8,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": true,
+    "dropRateAttempts": 770.55
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34717,
+    "itemName": "Obligator (uncharged)",
+    "slotDifficulty": 8,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 562.5
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34681,
+    "itemName": "Ascension crossbows",
+    "slotDifficulty": 7,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 281.25
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34727,
+    "itemName": "Zorya's tome (uncharged)",
+    "slotDifficulty": 7,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 140.625
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34719,
+    "itemName": "Rondache",
+    "slotDifficulty": 7,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 112.5
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34679,
+    "itemName": "Horn of Bran",
+    "slotDifficulty": 7,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 187.5
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34675,
+    "itemName": "Fragment of whispering wind",
+    "slotDifficulty": 6,
+    "requiresPrevious": false,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 14.38
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34677,
+    "itemName": "Fragment of burning fire",
+    "slotDifficulty": 6,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 14.38
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34673,
+    "itemName": "Fragment of deep water",
+    "slotDifficulty": 6,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 14.38
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34671,
+    "itemName": "Fragment of living earth",
+    "slotDifficulty": 6,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 14.38
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34669,
+    "itemName": "Ascension shards",
+    "slotDifficulty": 3,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": true,
+    "dropRateAttempts": 2.44
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34722,
+    "itemName": "Archivist's folio (inert)",
+    "slotDifficulty": 5,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": true,
+    "dropRateAttempts": 15.41
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34659,
+    "itemName": "Living record (tier 1)",
+    "slotDifficulty": 7,
+    "requiresPrevious": false,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 100
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34661,
+    "itemName": "Living record (tier 2)",
+    "slotDifficulty": 8,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 500
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34663,
+    "itemName": "Living record (tier 3)",
+    "slotDifficulty": 8,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 1000
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34665,
+    "itemName": "Living record (tier 4)",
+    "slotDifficulty": 9,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 1500
+  },
+  {
+    "activityIndex": 263,
+    "itemId": 34667,
+    "itemName": "Living record (tier 5)",
+    "slotDifficulty": 9,
+    "requiresPrevious": true,
+    "exact": true,
+    "independent": false,
+    "dropRateAttempts": 2000
+  },
+  {
+    "activityIndex": 264,
+    "itemId": 34669,
+    "itemName": "Ascension shards",
+    "slotDifficulty": 1,
+    "requiresPrevious": false,
+    "exact": false,
+    "independent": false,
+    "dropRateAttempts": 1,
+    "creditCompletedAttempts": false
   }
 ]

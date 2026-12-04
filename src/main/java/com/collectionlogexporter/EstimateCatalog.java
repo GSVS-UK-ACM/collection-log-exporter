@@ -90,7 +90,8 @@ final class EstimateCatalog
 					attemptsPerHour,
 					candidate.mapping.dropRateAttempts,
 					hours,
-					method(candidate.mapping));
+					method(candidate.mapping),
+					!Boolean.FALSE.equals(candidate.mapping.creditCompletedAttempts));
 			}
 		}
 		return best;
@@ -175,6 +176,7 @@ final class EstimateCatalog
 		private boolean requiresPrevious;
 		private boolean exact;
 		private boolean independent;
+		private Boolean creditCompletedAttempts;
 		private double dropRateAttempts;
 	}
 }

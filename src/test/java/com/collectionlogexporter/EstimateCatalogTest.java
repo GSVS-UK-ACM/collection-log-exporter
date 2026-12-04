@@ -1,6 +1,7 @@
 package com.collectionlogexporter;
 
 import com.google.gson.Gson;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -25,6 +26,67 @@ public class EstimateCatalogTest
 		assertTrue(iron.isKnown());
 		assertEquals("Killing abyssal sire (on task)", main.getActivity());
 		assertTrue(iron.getEstimatedHours() > main.getEstimatedHours());
+	}
+
+	@Test
+	public void estimatesEveryFracturedArchiveSlot() throws Exception
+	{
+		EstimateCatalog catalog = EstimateCatalog.load(new Gson());
+		int[] ids = {
+			ItemID.OCELLUSPET, ItemID.OBLIGATOR_UNCHARGED, ItemID.ASCENSION_CROSSBOWS,
+			ItemID.ZORYAS_TOME_UNCHARGED, ItemID.RONDACHE, ItemID.TFA_ZEAL_REWARD,
+			ItemID.TFA_MOTE_AIR, ItemID.TFA_MOTE_FIRE, ItemID.TFA_MOTE_EARTH, ItemID.TFA_MOTE_WATER,
+			ItemID.ASCENSION_SHARDS, ItemID.ARCHIVISTS_FOLIO_EMPTY,
+			ItemID.TFA_CAPE_T1, ItemID.TFA_CAPE_T2, ItemID.TFA_CAPE_T3, ItemID.TFA_CAPE_T4, ItemID.TFA_CAPE_T5
+		};
+		for (int id : ids)
+		{
+			assertTrue("Missing main estimate for " + id, catalog.estimate(id, null, false).isKnown());
+			assertTrue("Missing iron estimate for " + id, catalog.estimate(id, null, true).isKnown());
+		}
+
+		ItemEstimate obligator = catalog.estimate(ItemID.OBLIGATOR_UNCHARGED, null, false);
+		assertEquals(562.5, obligator.getExpectedAdditionalAttempts(), 0.001);
+		assertEquals(187.5, obligator.getEstimatedHours(), 0.001);
+		ItemEstimate shards = catalog.estimate(ItemID.ASCENSION_SHARDS, null, false);
+		assertEquals("Mining ascension rocks (80 Mining)", shards.getActivity());
+		assertEquals(1.0 / 720, shards.effectiveHours(600), 0.000001);
+		assertFalse(shards.isAnytime(600));
+	}
+
+	@Test
+	public void archivePageCountsMissingFragmentsAndOnlyTheHighestLivingRecordTarget() throws Exception
+	{
+		EstimateCatalog catalog = EstimateCatalog.load(new Gson());
+		ExportData data = new ExportDataBuilder(catalog).build(
+			"Player",
+			Collections.singletonList(new PageDefinition("Raids", "The Fractured Archive", new int[]{
+				ItemID.TFA_CAPE_T3, ItemID.TFA_CAPE_T4, ItemID.TFA_CAPE_T5,
+				ItemID.TFA_MOTE_AIR, ItemID.TFA_MOTE_FIRE, ItemID.TFA_MOTE_EARTH
+			})),
+			Collections.singletonMap(ItemID.TFA_MOTE_EARTH, 1),
+			id -> Integer.toString(id),
+			page -> "Jagex hiscores: 1200",
+			(page, id) -> "Jagex hiscores: 1200",
+			false,
+			SortMode.CLOSEST,
+			1,
+			6);
+
+		assertEquals(5, data.getRows().size());
+		Map<Integer, ExportRow> byId = new HashMap<>();
+		data.getRows().forEach(row -> byId.put(row.getItemId(), row));
+		assertEquals(2000, byId.get(ItemID.TFA_CAPE_T5).getExpectedAdditionalAttempts(), 0.001);
+		assertEquals(800, byId.get(ItemID.TFA_CAPE_T5).getAttemptsToRate(), 0.001);
+		assertTrue(byId.get(ItemID.TFA_CAPE_T3).isItemAnytime());
+		for (int id : Arrays.asList(ItemID.TFA_MOTE_AIR, ItemID.TFA_MOTE_FIRE))
+		{
+			ExportRow fragment = byId.get(id);
+			assertEquals(1200, fragment.getCompletedAttempts());
+			assertEquals(14.38 * 1.5, fragment.getAttemptsToRate(), 0.001);
+			assertFalse(fragment.isItemAnytime());
+		}
+		assertEquals((800 + 2 * 14.38) / 3, data.getPages().get(0).getEstimatedHours(), 0.001);
 	}
 
 	@Test

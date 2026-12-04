@@ -56,10 +56,15 @@ The detailed view puts each missing item beside its page progress, estimate, cur
 
 These are planning estimates, not predictions of when a random drop will arrive. Being over rate does not make the next kill more likely to drop the item.
 
+The Fractured Archive uses a deathless, even-contribution trio at three clears
+per hour. Living Record tiers use cumulative raid milestones, and elemental
+fragments account for the fragments you still need. See
+[third-party notices](THIRD_PARTY_NOTICES.md) for the sources.
+
 ## Sync, then save
 
 1. Open your own Collection Log. If needed, press **Sync open Collection Log** in the plugin panel.
-2. Click the log's native **Search** button once and wait for **Snapshot ready**.
+2. Click the normal **Search** button once, or left-click **RuneProfile** if it has replaced Search. Keep the log open until **Snapshot ready**. If RuneProfile Sync times out, set its **Sync button** to **Right-click**, reopen the log and click the normal **Search** button.
 3. Supported counters fill from public Jagex hiscores. Optionally open unchecked pages to improve KC coverage; this does not block export.
 4. Select **Choose export...**, pick format, detail, sorting and estimate profile, then choose a destination file.
 

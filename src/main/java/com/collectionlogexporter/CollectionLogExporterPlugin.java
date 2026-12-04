@@ -23,12 +23,14 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.EnumComposition;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
 import net.runelite.api.ScriptEvent;
 import net.runelite.api.ScriptID;
 import net.runelite.api.StructComposition;
 import net.runelite.api.Varbits;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.ScriptPostFired;
 import net.runelite.api.events.ScriptPreFired;
 import net.runelite.api.events.WidgetLoaded;
@@ -61,15 +63,18 @@ public class CollectionLogExporterPlugin extends Plugin
 	private static final Logger log = LoggerFactory.getLogger(CollectionLogExporterPlugin.class);
 
 	private static final int COLLECTION_DELAYED_TRANSMIT = 4100;
+	private static final int COLLECTION_SEARCH_TOGGLE = 4084;
 	private static final int COLLECTION_LOG_SETUP = 7797;
 	private static final int COLLECTION_TAB_ENUM = 2102;
 	private static final int TAB_PAGE_ENUM_PARAM = 683;
 	private static final int PAGE_NAME_PARAM = 689;
 	private static final int PAGE_ITEM_ENUM_PARAM = 690;
-	private static final int EMPTY_SNAPSHOT_WAIT_TICKS = 8;
 	private static final int TRANSMIT_SETTLE_TICKS = 3;
 	private static final String QUANTITIES_KEY = "obtainedQuantities";
 	private static final String PAGE_COUNTERS_KEY = "pageCounters";
+	private static final String RUNEPROFILE_REPLACEMENT_ACTION = "Sync (Right-click Search)";
+	private static final String RUNEPROFILE_SEARCH_HINT =
+		"Set RuneProfile's Sync button to Right-click. Reopen the Collection Log and click Search.";
 	private static final Pattern OFFICIAL_PROGRESS = Pattern.compile(
 		"Collection\\s+Log\\s*[-\\u2013\\u2014]\\s*([\\d,]+)\\s*/\\s*([\\d,]+)",
 		Pattern.CASE_INSENSITIVE);
@@ -111,7 +116,7 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private final List<PageDefinition> definitions = new ArrayList<>();
 	private final Map<Integer, Integer> obtainedQuantities = new HashMap<>();
-	private final Map<Integer, Integer> harvest = new HashMap<>();
+	private final WholeLogSnapshot wholeLogSnapshot = new WholeLogSnapshot();
 	private final Map<String, String> pageCounters = new HashMap<>();
 	private final Map<String, String> hiscoreCounters = new HashMap<>();
 	private final Set<String> visitedPages = new HashSet<>();
@@ -123,13 +128,15 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private boolean syncing;
 	private boolean snapshotReady;
+	private boolean runeProfileCapture;
+	private boolean showingRuneProfilePrompt;
 	private boolean passiveHarvestDirty;
-	private int snapshotStartTick = -1;
-	private int lastTransmitTick = -1;
 	private int passiveLastTransmitTick = -1;
 	private int officialObtained = -1;
 	private int officialTotal = -1;
 	private int hiscoreLookupVersion;
+	private MenuOptionClicked replacementSearchClick;
+	private int replacementSearchCycle;
 
 	@Provides
 	CollectionLogExporterConfig provideConfig(ConfigManager manager)
@@ -170,7 +177,6 @@ public class CollectionLogExporterPlugin extends Plugin
 			clientToolbar.removeNavigation(navigationButton);
 		}
 		definitions.clear();
-		harvest.clear();
 		visitedPages.clear();
 		hiscoreCounters.clear();
 		resetLiveSnapshot();
@@ -181,15 +187,116 @@ public class CollectionLogExporterPlugin extends Plugin
 	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
-		if (event.getGroupId() == InterfaceID.COLLECTION && !syncing && !snapshotReady)
+		if (event.getGroupId() != InterfaceID.COLLECTION)
+		{
+			return;
+		}
+		replacementSearchClick = null;
+		if (isAnotherPlayersLog())
+		{
+			cancelSync("That is another player's log. Open your own Collection Log.");
+			return;
+		}
+		if (!syncing && !snapshotReady)
 		{
 			scheduleInterfaceSync();
 		}
 	}
 
 	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		replacementSearchClick = null;
+		MenuAction action = event.getMenuAction();
+		if (event.isConsumed() || (action != MenuAction.CC_OP && action != MenuAction.RUNELITE)
+			|| client.getGameState() != GameState.LOGGED_IN || panel == null
+			|| event.getMenuOption() == null)
+		{
+			return;
+		}
+		String option = Text.removeTags(event.getMenuOption());
+		if (action == MenuAction.CC_OP)
+		{
+			if (event.getId() != 1 || event.getParam1() != InterfaceID.Collection.SEARCH_TOGGLE)
+			{
+				return;
+			}
+			if ("Search".equals(option))
+			{
+				startSearchCapture(false);
+			}
+			else if (RUNEPROFILE_REPLACEMENT_ACTION.equals(option) && isRuneProfileReplacementControl())
+			{
+				// The default RuneProfile Sync click still performs native operation 1.
+				startSearchCapture(true);
+			}
+		}
+		else if ("Search".equals(option) && isRuneProfileReplacementControl())
+		{
+			// RuneProfile's custom menu entry carries no widget ID. Its callback
+			// runs the Collection Log Search toggle synchronously after this event.
+			replacementSearchClick = event;
+			replacementSearchCycle = client.getGameCycle();
+		}
+	}
+
+	private boolean isRuneProfileReplacementControl()
+	{
+		if (isAnotherPlayersLog() || client.getWidget(InterfaceID.Collection.FRAME) == null)
+		{
+			return false;
+		}
+		Widget button = client.getWidget(InterfaceID.Collection.SEARCH_TOGGLE);
+		Widget search = client.getWidget(InterfaceID.Collection.SEARCH_CONTAINER);
+		if (button == null || button.isHidden() || search == null || !search.isHidden())
+		{
+			return false;
+		}
+		return hasRuneProfileReplacementAction(button);
+	}
+
+	private static boolean hasRuneProfileReplacementAction(Widget button)
+	{
+		String[] actions = button.getActions();
+		return actions != null && actions.length > 0 && RUNEPROFILE_REPLACEMENT_ACTION.equals(actions[0]);
+	}
+
+	private void startSearchCapture(boolean fromRuneProfile)
+	{
+		if (isAnotherPlayersLog())
+		{
+			cancelSync("That is another player's log. Open your own Collection Log.");
+			return;
+		}
+
+		// Start fresh evidence for the user's action and leave the game input alone.
+		beginSync();
+		if (syncing)
+		{
+			runeProfileCapture = fromRuneProfile;
+			officialObtained = -1;
+			officialTotal = -1;
+			captureOfficialProgress();
+			wholeLogSnapshot.beginSearch(client.getTickCount(), officialObtained);
+			panel.setReceiving();
+		}
+	}
+
+	@Subscribe
 	public void onScriptPostFired(ScriptPostFired event)
 	{
+		if (event.getScriptId() == COLLECTION_SEARCH_TOGGLE && replacementSearchClick != null)
+		{
+			MenuOptionClicked click = replacementSearchClick;
+			replacementSearchClick = null;
+			Widget search = client.getWidget(InterfaceID.Collection.SEARCH_CONTAINER);
+			if (!click.isConsumed() && replacementSearchCycle == client.getGameCycle() && panel != null
+				&& client.getGameState() == GameState.LOGGED_IN && search != null && !search.isHidden()
+				&& client.getWidget(InterfaceID.Collection.FRAME) != null)
+			{
+				startSearchCapture(true);
+			}
+		}
 		if (event.getScriptId() == ScriptID.COLLECTION_DRAW_LIST && !isAnotherPlayersLog())
 		{
 			clientThread.invokeLater(() ->
@@ -213,7 +320,7 @@ public class CollectionLogExporterPlugin extends Plugin
 		}
 		if (isAnotherPlayersLog())
 		{
-			if (syncing)
+			if (syncing || snapshotReady)
 			{
 				cancelSync("Open your own Collection Log to sync.");
 			}
@@ -232,12 +339,11 @@ public class CollectionLogExporterPlugin extends Plugin
 		int quantity = (Integer) arguments[2];
 		if (itemId > 0 && quantity > 0)
 		{
-			if (syncing)
+			wholeLogSnapshot.record(itemId, quantity, client.getTickCount());
+			Integer previous = obtainedQuantities.get(itemId);
+			if (previous == null || quantity > previous)
 			{
-				harvest.put(itemId, quantity);
-			}
-			else if (!Integer.valueOf(quantity).equals(obtainedQuantities.put(itemId, quantity)))
-			{
+				obtainedQuantities.put(itemId, quantity);
 				// RuneProfile, WikiSync, and the native Search control use this
 				// same whole-log transmission. Passively merge those snapshots so
 				// one partial request can never erase a previously confirmed slot.
@@ -245,42 +351,72 @@ public class CollectionLogExporterPlugin extends Plugin
 				passiveLastTransmitTick = client.getTickCount();
 			}
 		}
-		if (syncing)
-		{
-			lastTransmitTick = client.getTickCount();
-		}
 	}
 
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		if (!syncing)
+		replacementSearchClick = null;
+		if (isAnotherPlayersLog())
 		{
-			if (passiveHarvestDirty
-				&& passiveLastTransmitTick + TRANSMIT_SETTLE_TICKS < client.getTickCount())
+			if (syncing || snapshotReady)
 			{
-				passiveHarvestDirty = false;
-				passiveLastTransmitTick = -1;
-				persistQuantities();
-				updateReadyStatus();
+				cancelSync("That is another player's log. Open your own Collection Log.");
 			}
 			return;
 		}
 
 		int tick = client.getTickCount();
-		boolean transmissionsSettled = lastTransmitTick >= 0
-			&& lastTransmitTick + TRANSMIT_SETTLE_TICKS < tick;
-		boolean emptySnapshotSettled = lastTransmitTick < 0
-			&& snapshotStartTick + EMPTY_SNAPSHOT_WAIT_TICKS < tick;
-		if (transmissionsSettled || emptySnapshotSettled)
+		if (passiveHarvestDirty && passiveLastTransmitTick + TRANSMIT_SETTLE_TICKS < tick)
 		{
-			finishSync();
+			passiveHarvestDirty = false;
+			passiveLastTransmitTick = -1;
+			persistQuantities();
+			updateReadyStatus();
+		}
+		if (!syncing)
+		{
+			return;
+		}
+		if (client.getWidget(InterfaceID.Collection.FRAME) == null)
+		{
+			cancelSync("Sync interrupted. Reopen your own Collection Log to try again.");
+			return;
+		}
+		if (!wholeLogSnapshot.isActive())
+		{
+			Widget searchButton = client.getWidget(InterfaceID.Collection.SEARCH_TOGGLE);
+			if (searchButton != null)
+			{
+				boolean runeProfileReplacesSearch = hasRuneProfileReplacementAction(searchButton);
+				if (runeProfileReplacesSearch != showingRuneProfilePrompt)
+				{
+					showSyncPrompt(runeProfileReplacesSearch);
+				}
+			}
+			return;
+		}
+		String retryHint = runeProfileCapture ? RUNEPROFILE_SEARCH_HINT : "Click Back, then Search to retry.";
+		switch (wholeLogSnapshot.result(tick))
+		{
+			case COMPLETE:
+				finishSync();
+				break;
+			case EMPTY_TIMEOUT:
+				cancelSync("No item response received. " + retryHint + " Export remains locked.");
+				break;
+			case INCOMPLETE:
+				cancelSync("Whole-log response could not be verified. " + retryHint + " Export remains locked.");
+				break;
+			default:
+				break;
 		}
 	}
 
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		replacementSearchClick = null;
 		if (event.getGameState() == GameState.LOGGED_IN)
 		{
 			clientThread.invokeLater(() ->
@@ -293,14 +429,12 @@ public class CollectionLogExporterPlugin extends Plugin
 		else if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			definitions.clear();
-			harvest.clear();
 			visitedPages.clear();
 			resetLiveSnapshot();
 			if (panel != null)
 			{
 				panel.setPageChecklist(Collections.emptyList(), Collections.emptySet());
-				panel.setNeedsLog(
-					"Log in, open your own Collection Log, then click its native Search button once.");
+				panel.setNeedsLog("Log in and open your own Collection Log to sync.");
 			}
 		}
 	}
@@ -325,8 +459,7 @@ public class CollectionLogExporterPlugin extends Plugin
 			}
 			if (client.getWidget(InterfaceID.Collection.FRAME) == null)
 			{
-				panel.setNeedsLog(
-					"Open your own Collection Log, press Sync, then click its native Search button once.");
+				panel.setNeedsLog("Open your own Collection Log to sync.");
 				return true;
 			}
 			beginSync();
@@ -358,6 +491,11 @@ public class CollectionLogExporterPlugin extends Plugin
 		{
 			return;
 		}
+		// A refresh revokes the previous session's readiness even if the cache
+		// or Search widget is temporarily unavailable.
+		snapshotReady = false;
+		wholeLogSnapshot.reset();
+		hiscoreLookupVersion++;
 		if (isAnotherPlayersLog())
 		{
 			panel.setNeedsLog("That is another player's log. Open your own Collection Log.");
@@ -370,7 +508,6 @@ public class CollectionLogExporterPlugin extends Plugin
 		}
 		visitedPages.clear();
 		hiscoreCounters.clear();
-		hiscoreLookupVersion++;
 		officialObtained = -1;
 		officialTotal = -1;
 		panel.setPageChecklist(counterDefinitions(), counterCoveredPages());
@@ -383,16 +520,16 @@ public class CollectionLogExporterPlugin extends Plugin
 			return;
 		}
 
-		harvest.clear();
 		syncing = true;
-		snapshotReady = false;
-		snapshotStartTick = client.getTickCount();
-		lastTransmitTick = -1;
-		panel.setSyncing();
+		showSyncPrompt(hasRuneProfileReplacementAction(searchButton));
+	}
 
-		// The native Collection Log Search button must be clicked by the user.
-		// That click sends the complete item snapshot to the client; the plugin
-		// only listens for the resulting script transmission.
+	private void showSyncPrompt(boolean runeProfileReplacesSearch)
+	{
+		showingRuneProfilePrompt = runeProfileReplacesSearch;
+		panel.setSyncing(runeProfileReplacesSearch
+			? "Left-click <b>RuneProfile</b> to sync."
+			: "Click the Collection Log's <b>Search</b> button once.");
 	}
 
 	private boolean loadPageDefinitions()
@@ -451,9 +588,12 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private void finishSync()
 	{
+		if (wholeLogSnapshot.result(client.getTickCount()) != WholeLogSnapshot.Result.COMPLETE)
+		{
+			return;
+		}
 		syncing = false;
-		obtainedQuantities.putAll(harvest);
-		harvest.clear();
+		wholeLogSnapshot.reset();
 		loadPageDefinitions();
 		captureVisiblePageCounter();
 		captureOfficialProgress();
@@ -486,7 +626,8 @@ public class CollectionLogExporterPlugin extends Plugin
 		hiscoreClient.lookupAsync(playerName, endpoint).whenComplete((result, error) ->
 			clientThread.invokeLater(() ->
 			{
-				if (version != hiscoreLookupVersion || panel == null || !snapshotReady)
+				if (version != hiscoreLookupVersion || panel == null || !snapshotReady
+					|| isAnotherPlayersLog())
 				{
 					return true;
 				}
@@ -539,9 +680,10 @@ public class CollectionLogExporterPlugin extends Plugin
 	private void cancelSync(String message)
 	{
 		syncing = false;
-		harvest.clear();
-		snapshotStartTick = -1;
-		lastTransmitTick = -1;
+		snapshotReady = false;
+		runeProfileCapture = false;
+		wholeLogSnapshot.reset();
+		hiscoreLookupVersion++;
 		if (panel != null)
 		{
 			panel.setNeedsLog(message);
@@ -550,6 +692,8 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private void resetLiveSnapshot()
 	{
+		replacementSearchClick = null;
+		runeProfileCapture = false;
 		syncing = false;
 		snapshotReady = false;
 		passiveHarvestDirty = false;
@@ -557,8 +701,7 @@ public class CollectionLogExporterPlugin extends Plugin
 		hiscoreLookupVersion++;
 		officialObtained = -1;
 		officialTotal = -1;
-		snapshotStartTick = -1;
-		lastTransmitTick = -1;
+		wholeLogSnapshot.reset();
 		passiveLastTransmitTick = -1;
 	}
 
@@ -569,7 +712,7 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private void updateReadyStatus()
 	{
-		if (panel == null || !snapshotReady)
+		if (panel == null || !snapshotReady || isAnotherPlayersLog())
 		{
 			return;
 		}
@@ -611,10 +754,10 @@ public class CollectionLogExporterPlugin extends Plugin
 		panel.setExporting();
 		clientThread.invokeLater(() ->
 		{
-			if (!snapshotReady || definitions.isEmpty())
+			if (!snapshotReady || definitions.isEmpty() || isAnotherPlayersLog()
+				|| client.getGameState() != GameState.LOGGED_IN)
 			{
-				panel.setNeedsLog(
-					"Open your own Collection Log and click its native Search button once before exporting.");
+				panel.setNeedsLog("Sync your own Collection Log before exporting.");
 				return true;
 			}
 			boolean ironman = resolveIronman(options.getEstimateMode());
@@ -686,6 +829,10 @@ public class CollectionLogExporterPlugin extends Plugin
 
 	private void captureVisiblePageCounter()
 	{
+		if (isAnotherPlayersLog())
+		{
+			return;
+		}
 		captureOfficialProgress();
 		Widget header = client.getWidget(InterfaceID.Collection.HEADER_TEXT);
 		if (header == null)

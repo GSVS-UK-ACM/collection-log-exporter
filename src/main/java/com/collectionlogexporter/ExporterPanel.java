@@ -39,7 +39,7 @@ final class ExporterPanel extends PluginPanel
 		"<html><b>Optional: open uncovered pages for KC.</b><br>"
 		+ "The complete item list is available after Sync.</html>");
 	private final JLabel status = new JLabel(
-		"<html>Open your own Collection Log, then click its native <b>Search</b> button once.</html>");
+		"<html>Open your own Collection Log to sync.</html>");
 	private final JLabel count = new JLabel("No snapshot this session");
 	private final JLabel checklistProgress = new JLabel(
 		"<html>0 / 0 pages<br>with KC coverage</html>");
@@ -154,13 +154,24 @@ final class ExporterPanel extends PluginPanel
 		});
 	}
 
-	void setSyncing()
+	void setSyncing(String searchInstruction)
 	{
 		runOnEdt(() ->
 		{
 			exportUnlocked = false;
-			status.setText(
-				"<html>Click the Collection Log's native <b>Search</b> button once.</html>");
+			status.setText("<html>" + searchInstruction + "</html>");
+			status.setForeground(new Color(255, 193, 7));
+			syncButton.setEnabled(false);
+			exportButton.setEnabled(false);
+		});
+	}
+
+	void setReceiving()
+	{
+		runOnEdt(() ->
+		{
+			exportUnlocked = false;
+			status.setText("<html>Receiving whole-log items. Keep the Collection Log open...</html>");
 			status.setForeground(new Color(255, 193, 7));
 			syncButton.setEnabled(false);
 			exportButton.setEnabled(false);
@@ -178,7 +189,9 @@ final class ExporterPanel extends PluginPanel
 	{
 		runOnEdt(() ->
 		{
-			exportUnlocked = totalPages > 0;
+			// The plugin calls this only after validating ownership. KC coverage
+			// is optional, including logs with no counter-capable pages.
+			exportUnlocked = true;
 			status.setText("Snapshot ready - export available");
 			status.setForeground(new Color(76, 175, 80));
 			String official = officialObtained >= 0 && officialTotal > 0
@@ -292,6 +305,11 @@ final class ExporterPanel extends PluginPanel
 	String countText()
 	{
 		return count.getText();
+	}
+
+	String statusText()
+	{
+		return status.getText();
 	}
 
 	private void rebuildChecklist()

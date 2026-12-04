@@ -47,6 +47,24 @@ public class ExporterPanelTest
 	}
 
 	@Test
+	public void failedOrWaitingSyncCannotBeUnlockedByAnExportCallback() throws Exception
+	{
+		ExporterPanel[] holder = new ExporterPanel[1];
+		SwingUtilities.invokeAndWait(() -> holder[0] = new ExporterPanel(
+			() -> { }, (path, options) -> { }, () -> EstimateMode.AUTO));
+		ExporterPanel panel = holder[0];
+		panel.setReady(1, 1, 2, 1, 1, 0, 0);
+		flushEdt();
+		assertTrue(panel.isExportUnlocked());
+		panel.setSyncing("Click the Collection Log's Search button once.");
+		panel.setReceiving();
+		panel.setNeedsLog("No item response received. Retry Search.");
+		panel.setExportResult("An earlier export completed", true);
+		flushEdt();
+		assertFalse(panel.isExportUnlocked());
+	}
+
+	@Test
 	public void officialProgressDrivesTheGlobalMissingTotal() throws Exception
 	{
 		ExporterPanel[] holder = new ExporterPanel[1];
