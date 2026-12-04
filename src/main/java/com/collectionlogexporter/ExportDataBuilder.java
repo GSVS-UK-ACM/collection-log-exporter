@@ -2,6 +2,7 @@ package com.collectionlogexporter;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,6 +66,12 @@ final class ExportDataBuilder
 			boolean allAnytime = true;
 			double pageHours = 0.0;
 			Map<String, Double> sequentialPageHours = new HashMap<>();
+			long missingFragments = "The Fractured Archive".equals(definition.getName())
+				? Arrays.stream(definition.getItemIds())
+					.filter(FracturedArchiveItems::isElementalFragment)
+					.filter(id -> !OwnedItems.contains(id, quantities, obtainedNames, itemNameLookup))
+					.count()
+				: 0;
 			for (int itemId : definition.getItemIds())
 			{
 				if (OwnedItems.contains(itemId, quantities, obtainedNames, itemNameLookup))
@@ -77,6 +84,21 @@ final class ExportDataBuilder
 				ItemEstimate estimate = ScrollCaseItems.applyMilestone(
 					itemId,
 					catalog.estimate(itemId, itemName, ironman));
+				double fragmentPageHours = 0.0;
+				if (missingFragments > 0 && FracturedArchiveItems.isElementalFragment(itemId) && estimate.isKnown())
+				{
+					// A reward is one of the missing fragments. A particular
+					// fragment has an average position halfway through that group.
+					fragmentPageHours = estimate.getEstimatedHours();
+					double expectedDrops = (missingFragments + 1) / 2.0;
+					estimate = new ItemEstimate(
+						estimate.getActivity(),
+						estimate.getAttemptsPerHour(),
+						estimate.getExpectedAdditionalAttempts() * expectedDrops,
+						fragmentPageHours * expectedDrops,
+						"Duplicate-protected",
+						false);
+				}
 				String itemCounterText = itemCounterLookup.apply(definition.getName(), itemId);
 				int itemCompletedAttempts = AttemptCounter.fromText(itemCounterText);
 				double effectiveHours = estimate.effectiveHours(itemCompletedAttempts);
@@ -91,9 +113,13 @@ final class ExportDataBuilder
 							effectiveHours,
 							Math::max);
 					}
+					else if (FracturedArchiveItems.isLivingRecord(itemId))
+					{
+						sequentialPageHours.merge("Living record", effectiveHours, Math::max);
+					}
 					else
 					{
-						pageHours += effectiveHours;
+						pageHours += fragmentPageHours > 0.0 ? fragmentPageHours : effectiveHours;
 					}
 				}
 				else

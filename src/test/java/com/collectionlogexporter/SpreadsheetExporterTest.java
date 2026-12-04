@@ -1,6 +1,7 @@
 package com.collectionlogexporter;
 
 import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,10 +14,14 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -52,6 +57,10 @@ public class SpreadsheetExporterTest
 			assertTrue(names.contains("xl/drawings/drawing1.xml"));
 			assertTrue(names.contains("xl/drawings/_rels/drawing1.xml.rels"));
 			assertTrue(names.contains("xl/media/image1.png"));
+			try (java.io.InputStream logo = zip.getInputStream(zip.getEntry("xl/media/image1.png")))
+			{
+				assertArrayEquals(BrandingAssets.logoBytes(), logo.readAllBytes());
+			}
 			assertTrue(readEntry(zip, "xl/worksheets/sheet1.xml").contains("Boss kills: 420"));
 			assertTrue(readEntry(zip, "xl/worksheets/sheet1.xml").contains("Anytime"));
 			assertTrue(readEntry(zip, "xl/tables/table1.xml").contains("ref=\"A1:L2\""));
@@ -90,6 +99,8 @@ public class SpreadsheetExporterTest
 				.contains("<mergeCell ref=\"A1:B1\"/>"));
 			assertTrue(readEntry(zip, "xl/drawings/drawing1.xml")
 				.contains("Collection Log Exporter logo"));
+			assertTrue(readEntry(zip, "xl/drawings/drawing1.xml")
+				.contains("cx=\"1371600\" cy=\"1371600\""));
 			assertTrue(!readEntry(zip, "xl/worksheets/sheet3.xml")
 				.contains("<autoFilter"));
 		}
@@ -110,22 +121,58 @@ public class SpreadsheetExporterTest
 		try (ZipFile zip = new ZipFile(target.toFile()))
 		{
 			ZipEntry mimetype = zip.getEntry("mimetype");
-			assertNotNull(mimetype);
+			assertEquals("mimetype", zip.entries().nextElement().getName());
 			assertEquals(ZipEntry.STORED, mimetype.getMethod());
 			assertNotNull(zip.getEntry("content.xml"));
 			assertNotNull(zip.getEntry("META-INF/manifest.xml"));
 			assertNotNull(zip.getEntry("Pictures/logo.png"));
+			try (java.io.InputStream logo = zip.getInputStream(zip.getEntry("Pictures/logo.png")))
+			{
+				assertArrayEquals(BrandingAssets.logoBytes(), logo.readAllBytes());
+			}
 			String content = readEntry(zip, "content.xml");
 			assertTrue(content.contains("Boss kills: 420"));
 			assertTrue(content.contains("shadeWhole"));
 			assertTrue(content.contains("adaptiveCell"));
 			assertTrue(content.contains("Remaining items column"));
-			assertTrue(content.contains("Pictures/logo.png"));
+			assertOdsLogoDrawing(zip);
 			assertTrue(content.contains("Thank you for using it"));
 			assertTrue(content.contains("Support GSVS UK ACM on Patreon"));
 			assertTrue(content.contains(
 				"xlink:href=\"https://www.patreon.com/GSVS_UK_ACM/posts/buy-us-virtual-165207029\""));
 			assertTrue(content.contains("table:number-columns-spanned=\"2\""));
+		}
+	}
+
+	private static void assertOdsLogoDrawing(ZipFile zip) throws Exception
+	{
+		String drawing = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+		String table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+		String svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+		String xlink = "http://www.w3.org/1999/xlink";
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setNamespaceAware(true);
+		try (InputStream input = zip.getInputStream(zip.getEntry("content.xml")))
+		{
+			NodeList frames = factory.newDocumentBuilder().parse(input).getElementsByTagNameNS(drawing, "frame");
+			assertEquals(1, frames.getLength());
+			Element frame = (Element) frames.item(0);
+			Element shapes = (Element) frame.getParentNode();
+			assertEquals("shapes", shapes.getLocalName());
+			assertEquals(table, shapes.getNamespaceURI());
+			Element sheet = (Element) shapes.getParentNode();
+			assertEquals("table", sheet.getLocalName());
+			assertEquals("About", sheet.getAttributeNS(table, "name"));
+			assertEquals("0.05in", frame.getAttributeNS(svg, "x"));
+			assertEquals("0.3in", frame.getAttributeNS(svg, "y"));
+			assertEquals("1.5in", frame.getAttributeNS(svg, "width"));
+			assertEquals("1.5in", frame.getAttributeNS(svg, "height"));
+			Element image = (Element) frame.getElementsByTagNameNS(drawing, "image").item(0);
+			assertNotNull(image);
+			assertEquals("Pictures/logo.png", image.getAttributeNS(xlink, "href"));
+			assertEquals("embed", image.getAttributeNS(xlink, "show"));
+			assertTrue(readEntry(zip, "META-INF/manifest.xml")
+				.contains("manifest:full-path=\"Pictures/logo.png\" manifest:media-type=\"image/png\""));
 		}
 	}
 

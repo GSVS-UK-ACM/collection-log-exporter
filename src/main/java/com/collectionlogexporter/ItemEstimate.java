@@ -9,6 +9,7 @@ final class ItemEstimate
 	private final double expectedAdditionalAttempts;
 	private final double estimatedHours;
 	private final String method;
+	private final boolean creditCompletedAttempts;
 
 	ItemEstimate(
 		String activity,
@@ -17,11 +18,23 @@ final class ItemEstimate
 		double estimatedHours,
 		String method)
 	{
+		this(activity, attemptsPerHour, expectedAdditionalAttempts, estimatedHours, method, true);
+	}
+
+	ItemEstimate(
+		String activity,
+		double attemptsPerHour,
+		double expectedAdditionalAttempts,
+		double estimatedHours,
+		String method,
+		boolean creditCompletedAttempts)
+	{
 		this.activity = activity;
 		this.attemptsPerHour = attemptsPerHour;
 		this.expectedAdditionalAttempts = expectedAdditionalAttempts;
 		this.estimatedHours = estimatedHours;
 		this.method = method;
+		this.creditCompletedAttempts = creditCompletedAttempts;
 	}
 
 	String getActivity()
@@ -60,14 +73,14 @@ final class ItemEstimate
 		{
 			return Double.NaN;
 		}
-		return completedAttempts < 0
+		return !creditCompletedAttempts || completedAttempts < 0
 			? expectedAdditionalAttempts
 			: Math.max(0.0, expectedAdditionalAttempts - completedAttempts);
 	}
 
 	double kcOverRate(int completedAttempts)
 	{
-		if (!isKnown() || completedAttempts < 0)
+		if (!isKnown() || !creditCompletedAttempts || completedAttempts < 0)
 		{
 			return Double.NaN;
 		}
@@ -76,13 +89,13 @@ final class ItemEstimate
 
 	boolean isAnytime(int completedAttempts)
 	{
-		return isKnown() && completedAttempts >= 0
+		return isKnown() && creditCompletedAttempts && completedAttempts >= 0
 			&& completedAttempts >= expectedAdditionalAttempts;
 	}
 
 	double effectiveHours(int completedAttempts)
 	{
-		if (!isKnown() || completedAttempts < 0)
+		if (!isKnown() || !creditCompletedAttempts || completedAttempts < 0)
 		{
 			return estimatedHours;
 		}

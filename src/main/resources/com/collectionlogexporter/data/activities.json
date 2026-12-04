@@ -2046,5 +2046,21 @@
     "completionsPerHrIron": 90.0,
     "extraTimeFirst": 0.0,
     "category": "combat"
+  },
+  {
+    "index": 263,
+    "name": "The Fractured Archive",
+    "completionsPerHrMain": 3,
+    "completionsPerHrIron": 3,
+    "extraTimeFirst": 0,
+    "category": "combat"
+  },
+  {
+    "index": 264,
+    "name": "Mining ascension rocks (80 Mining)",
+    "completionsPerHrMain": 720,
+    "completionsPerHrIron": 720,
+    "extraTimeFirst": 0,
+    "category": "miscellaneous"
   }
 ]
